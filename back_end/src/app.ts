@@ -1,22 +1,38 @@
-import cors from 'cors';
-import express from 'express';
-import morgan from 'morgan';
-import { env } from './config/env.js';
-import { errorHandler } from './middleware/error-handler.js';
-import { notFound } from './middleware/not-found.js';
-import router from './routes/helth.rout.js'
+import cors from "cors";
+import express from "express";
+import morgan from "morgan";
+
+import AuthRouter from "./routes/auth.rout.js";
+import { env } from "./config/env.js";
+import { errorHandler } from "./middleware/error-handler.js";
+import { notFound } from "./middleware/not-found.js";
+import loginRouter from "./routes/login.rout.js";
+import cookieParser from "cookie-parser";
 
 export const app = express();
+app.use(cookieParser());
 
-app.disable('x-powered-by');
+app.disable("x-powered-by");
 
-app.use('/api', router);
+// 1. CORS
+app.use(
+  cors({
+    origin: env.CORS_ORIGIN.split(",").map((origin) => origin.trim()),
+  })
+);
 
-app.use(cors({ origin: env.CORS_ORIGIN.split(',').map((origin) => origin.trim()) }));
+// 2. Request body parser
+app.use(express.json({ limit: "1mb" }));
 
-app.use(express.json({ limit: '1mb' }));
+// 3. HTTP request logger
+app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
 
-app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+// 4. Routes
+app.use("/v1/api/auth", AuthRouter);
+app.use("/v1/api/login", loginRouter);
 
+// 5. Handle unknown routes
 app.use(notFound);
+
+// 6. Central error handler
 app.use(errorHandler);

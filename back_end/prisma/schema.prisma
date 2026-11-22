@@ -17,6 +17,11 @@ enum RoomStatus {
   CLOSED
 }
 
+enum MemberIdentityType {
+  USER
+  GUEST
+}
+
 model User {
   id              String @id @default(uuid()) @db.Uuid
   accountId       String @unique
@@ -76,8 +81,10 @@ model Room {
 model RoomMember {
   id String @id @default(uuid()) @db.Uuid
 
-  userId String @db.Uuid
-  roomId String @db.Uuid
+  userId String? @db.Uuid
+  roomId String  @db.Uuid
+
+  identityType MemberIdentityType @default(USER)
 
   codename String   @db.VarChar(30)
   role     RoomRole @default(MEMBER)
@@ -85,11 +92,29 @@ model RoomMember {
   joinedAt DateTime  @default(now())
   leftAt   DateTime?
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user          User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  room          Room           @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  guestSessions GuestSession[]
 
   @@unique([roomId, userId])
   @@unique([roomId, codename])
   @@index([userId])
   @@index([roomId, leftAt])
+}
+
+model GuestSession {
+  id String @id @default(uuid()) @db.Uuid
+
+  memberId  String @db.Uuid
+  tokenHash String @unique
+
+  member RoomMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([memberId])
+  @@index([expiresAt])
 }
