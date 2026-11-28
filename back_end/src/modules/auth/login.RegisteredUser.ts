@@ -13,6 +13,12 @@ export const loginUser = async (
   // Find user using account ID
   const user = await prisma.user.findUnique({
     where: { accountId },
+    select: {
+      id: true,
+      accountId: true,
+      createdAt: true,
+      passwordHash: true,
+    },
   });
 
   // Check if user exists
@@ -56,7 +62,9 @@ export const loginUser = async (
     user: {
       id: user.id,
       accountId: user.accountId,
+      createdAt: user.createdAt,
     },
     sessionToken,
   };
 };
+
