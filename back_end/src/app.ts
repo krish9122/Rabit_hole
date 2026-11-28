@@ -6,8 +6,9 @@ import AuthRouter from "./routes/auth.rout.js";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { notFound } from "./middleware/not-found.js";
-import loginRouter from "./routes/login.rout.js";
+import { guestRouter } from "./routes/guest.rout.js";
 import cookieParser from "cookie-parser";
+import RoomRouter from "./routes/room.rout.js";
 
 export const app = express();
 app.use(cookieParser());
@@ -29,7 +30,10 @@ app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
 
 // 4. Routes
 app.use("/v1/api/auth", AuthRouter);
-app.use("/v1/api/login", loginRouter);
+app.use("/v1/api/login", AuthRouter);
+app.use("/v1/api/logout", AuthRouter);
+app.use("/v1/api/guest", guestRouter);
+app.use("/v1/api/createRoom", RoomRouter);
 
 // 5. Handle unknown routes
 app.use(notFound);

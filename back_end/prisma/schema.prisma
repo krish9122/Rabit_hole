@@ -58,7 +58,7 @@ model Room {
   id String @id @default(uuid()) @db.Uuid
 
   name         String     @db.VarChar(80)
-  passwordHash String?
+  passwordHash String
   status       RoomStatus @default(ACTIVE)
 
   creatorId String @db.Uuid
