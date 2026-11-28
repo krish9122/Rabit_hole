@@ -1,2 +1,4 @@
 room.validation.ts
 prisma schemas
+guest-auth.middleware.
+express.d.ts
