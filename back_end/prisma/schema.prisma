@@ -11,6 +11,10 @@ enum RoomRole {
   MEMBER
 }
 
+enum MessageType {
+  TEXT
+}
+
 enum RoomStatus {
   ACTIVE
   EXPIRED
@@ -67,7 +71,8 @@ model Room {
   creator User @relation("RoomCreator", fields: [creatorId], references: [id])
   owner   User @relation("RoomOwner", fields: [ownerId], references: [id])
 
-  members RoomMember[]
+  members  RoomMember[]
+  messages Message[]
 
   expiresAt DateTime
 
@@ -95,6 +100,7 @@ model RoomMember {
   user          User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
   room          Room           @relation(fields: [roomId], references: [id], onDelete: Cascade)
   guestSessions GuestSession[]
+  sentMessages  Message[]
 
   @@unique([roomId, userId])
   @@unique([roomId, codename])
@@ -117,4 +123,26 @@ model GuestSession {
 
   @@index([memberId])
   @@index([expiresAt])
+}
+
+model Message {
+  id String @id @default(uuid()) @db.Uuid
+
+  roomId         String @db.Uuid
+  senderMemberId String @db.Uuid
+
+  content String      @db.VarChar(5000)
+  type    MessageType @default(TEXT)
+
+  editedAt  DateTime?
+  deletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  room   Room       @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  sender RoomMember @relation(fields: [senderMemberId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt])
+  @@index([senderMemberId])
 }
