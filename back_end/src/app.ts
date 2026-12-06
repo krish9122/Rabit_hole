@@ -1,45 +1,61 @@
+
 import cors from "cors";
 import express from "express";
 import morgan from "morgan";
+import cookieParser from "cookie-parser";
 
 import AuthRouter from "./routes/auth.rout.js";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { notFound } from "./middleware/not-found.js";
 import { guestRouter } from "./routes/guest.rout.js";
-import cookieParser from "cookie-parser";
 import RoomRouter from "./routes/room.rout.js";
 import { messageRouter } from "./routes/message.rout.js";
 
+// Create the Express application.
 export const app = express();
-app.use(cookieParser());
 
+// Hide Express technology information from response headers.
 app.disable("x-powered-by");
 
-// 1. CORS
+// Define trusted frontend origins.
+const allowedOrigins = env.CORS_ORIGIN
+  .split(",")
+  .map((origin) => origin.trim());
+
+// Configure CORS and allow authenticated browser requests.
 app.use(
   cors({
-    origin: env.CORS_ORIGIN.split(",").map((origin) => origin.trim()),
+    origin: allowedOrigins,
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
 
-// 2. Request body parser
+// Parse incoming JSON request bodies.
 app.use(express.json({ limit: "1mb" }));
 
-// 3. HTTP request logger
+// Parse cookies before authentication middleware uses them.
+app.use(cookieParser());
+
+// Log incoming HTTP requests.
 app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
 
-// 4. Routes
+// Register authentication routes.
 app.use("/v1/api/auth", AuthRouter);
 app.use("/v1/api/login", AuthRouter);
 app.use("/v1/api/logout", AuthRouter);
+
+// Register room and guest routes.
 app.use("/v1/api/createRoom", RoomRouter);
 app.use("/v1/api/guest", guestRouter);
-app.use("/v1/api/leaveRoom", guestRouter);
+
+// Register messaging routes.
 app.use("/v1/api/rooms", messageRouter);
 
-// 5. Handle unknown routes
+// Handle unknown routes.
 app.use(notFound);
 
-// 6. Central error handler
+// Handle application errors centrally.
 app.use(errorHandler);

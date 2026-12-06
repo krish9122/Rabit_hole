@@ -7,6 +7,5 @@ import guestLeaveController from "../modules/users/guestLeave.controller.js"
 const guestRouter = router.Router();
 
 guestRouter.post("/rooms/:roomId", loginGuestUser);
-guestRouter.get("/me",guestAuthMiddleware,getGuestProfile);
 guestRouter.delete("/rooms/:roomId/leave", guestAuthMiddleware, guestLeaveController);
 export { guestRouter };
