@@ -8,3 +8,12 @@ message controller.ts and message service
 messageHistory.service.ts
 server.ts
 app.ts
+js langusge
+socket-auth.middleware.ts
+socket.d.ts
+room-handler.ts
+testing of features
+
+
+//doubts
+why npm install cookie for socketIO when we already have cookie-parser.
