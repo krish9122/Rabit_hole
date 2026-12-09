@@ -31,3 +31,18 @@ export const createRoomSchema = zod.object({
       "Expiration must be in the future"
     ),
 });
+
+// Validate the room ID and requested new expiration date.
+export const extendRoomExpirationSchema = zod.object({
+  params: zod.object({
+    roomId: zod.string().uuid("Invalid room ID"),
+  }),
+  body: zod.object({
+    expiresAt: zod.coerce.date({
+      error: "A valid expiration date is required",
+    }).refine(
+      (date) => date > new Date(),
+      "New expiration must be in the future"
+    ),
+  }),
+});
