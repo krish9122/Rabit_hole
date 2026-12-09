@@ -33,7 +33,6 @@ model User {
   recoveryKeyHash String
 
   createdRooms Room[]       @relation("RoomCreator")
-  ownedRooms   Room[]       @relation("RoomOwner")
   sessions     Session[]
   memberships  RoomMember[]
 
@@ -65,11 +64,11 @@ model Room {
   passwordHash String
   status       RoomStatus @default(ACTIVE)
 
-  creatorId String @db.Uuid
-  ownerId   String @db.Uuid
+  creatorId     String  @db.Uuid
+  ownerMemberId String? @unique @db.Uuid
 
-  creator User @relation("RoomCreator", fields: [creatorId], references: [id])
-  owner   User @relation("RoomOwner", fields: [ownerId], references: [id])
+  creator     User        @relation("RoomCreator", fields: [creatorId], references: [id])
+  ownerMember RoomMember? @relation("RoomOwner", fields: [ownerMemberId], references: [id])
 
   members  RoomMember[]
   messages Message[]
@@ -80,7 +79,7 @@ model Room {
   updatedAt DateTime @updatedAt
 
   @@index([expiresAt, status])
-  @@index([ownerId])
+  @@index([ownerMemberId])
 }
 
 model RoomMember {
@@ -91,8 +90,9 @@ model RoomMember {
 
   identityType MemberIdentityType @default(USER)
 
-  codename String   @db.VarChar(30)
-  role     RoomRole @default(MEMBER)
+  codename  String   @db.VarChar(30)
+  role      RoomRole @default(MEMBER)
+  ownedRoom Room?    @relation("RoomOwner")
 
   joinedAt DateTime  @default(now())
   leftAt   DateTime?

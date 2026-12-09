@@ -19,19 +19,19 @@ export const createRoom = async (data: CreateRoomData) => {
     expiresAt,
   } = data;
 
-  // 1. Hash the room password before opening the transaction.
+  // Hash the room password before opening the transaction.
   const passwordHash = await argon2.hash(password, {
     type: argon2.argon2id,
   });
 
-  // 2. Create the room and its owner membership atomically.
+  // Create the room and its initial owner membership atomically.
   const result = await prisma.$transaction(async (tx) => {
+    // Step 1: Create the room without an owner membership.
     const room = await tx.room.create({
       data: {
         name,
         passwordHash,
         creatorId: userId,
-        ownerId: userId,
         expiresAt: new Date(expiresAt),
       },
       select: {
@@ -43,6 +43,7 @@ export const createRoom = async (data: CreateRoomData) => {
       },
     });
 
+    // Step 2: Create the creator's membership as the initial owner.
     const member = await tx.roomMember.create({
       data: {
         roomId: room.id,
@@ -59,7 +60,24 @@ export const createRoom = async (data: CreateRoomData) => {
       },
     });
 
-    return { room, member };
+    // Step 3: Link the room to its owner membership.
+    const updatedRoom = await tx.room.update({
+      where: { id: room.id },
+      data: {
+        ownerMemberId: member.id,
+      },
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        expiresAt: true,
+        createdAt: true,
+        ownerMemberId: true,
+      },
+    });
+
+    // Step 4: Return both records after all operations succeed.
+    return { room: updatedRoom, member };
   });
 
   return result;
