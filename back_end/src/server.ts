@@ -6,6 +6,7 @@ import { Server } from "socket.io";
 import { createServer } from "node:http";
 import { socketAuthMiddleware } from "./socket/socket-auth.middleware.js";
 import { registerRoomHandlers } from "./socket/room-handler.js";
+import { startRoomCleanupScheduler } from "./modules/rooms/room-cleanup.scheduler.js";
 
 const startServer = async (): Promise<void> => {
   try {
@@ -28,7 +29,11 @@ const io = new Server(server, {
 // Authenticate every socket before allowing its connection.
 io.use(socketAuthMiddleware);
 
+// Register all room-related event handlers for connected sockets.
 registerRoomHandlers(io);
+
+// Step 2: Start the room cleanup scheduler.
+startRoomCleanupScheduler();
 
 // Start the shared HTTP server.
 server.listen(env.PORT, () => {
