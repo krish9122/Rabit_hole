@@ -13,6 +13,8 @@ socket-auth.middleware.ts
 socket.d.ts
 room-handler.ts
 testing of features
+guestLeave.service.ts
+registeredUserLeave.service.ts
 
 
 //doubts
