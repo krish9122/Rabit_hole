@@ -25,4 +25,20 @@ const validate = (schema: z.ZodType): RequestHandler => {
   };
 };
 
-export { validate };
+const validateParams = (schema: z.ZodType): RequestHandler => {
+  return (req, _res, next) => {
+    const result = schema.safeParse(req.params);
+
+    if (!result.success) {
+      const errors = result.error.issues.map((issue) => ({
+        field: issue.path.join("."),
+        message: issue.message,
+      }));
+      return next(new ApiError(400, "Invalid route parameters", errors));
+    }
+
+    next();
+  };
+};
+
+export { validate, validateParams };

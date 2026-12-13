@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import { socketAuthMiddleware } from "./socket/socket-auth.middleware.js";
 import { registerRoomHandlers } from "./socket/room-handler.js";
 import { startRoomCleanupScheduler } from "./modules/rooms/room-cleanup.scheduler.js";
+import { setSocketServer } from "./socket/socket-instance.js";
 
 const startServer = async (): Promise<void> => {
   try {
@@ -25,6 +26,9 @@ const io = new Server(server, {
     credentials: true,
   },
 });
+
+//Store the Socket.IO server instance for later use
+setSocketServer(io);  
 
 // Authenticate every socket before allowing its connection.
 io.use(socketAuthMiddleware);

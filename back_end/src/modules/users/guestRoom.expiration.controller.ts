@@ -11,6 +11,10 @@ const GuestExpirationUpdate = asyncHandler(
     const { roomId } = req.params;
     const { expiresAt } = req.body;
 
+    if (typeof roomId !== "string") {
+      throw new ApiError(400, "Room ID is required");
+    }
+
     // Get the authenticated guest's membership ID.
     const memberId = req.guest?.memberId;
 

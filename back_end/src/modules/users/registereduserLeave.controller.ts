@@ -19,7 +19,7 @@ const userLeaveController = asyncHandler(
     // Get the room ID from the route parameters.
     const { roomId } = req.params;
 
-    if (!roomId) {
+    if (typeof roomId !== "string") {
       throw new ApiError(400, "Room ID is required");
     }
 

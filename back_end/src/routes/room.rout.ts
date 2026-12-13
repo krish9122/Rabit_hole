@@ -1,16 +1,22 @@
 import { Router } from "express";
 import createRoomController from "../modules/rooms/room.controller.js";
-import {validate} from "../middleware/validation.middleware.js";
-import {authMiddleware} from "../middleware/auth.middleware.js";
-import { createRoomSchema } from "../modules/rooms/room.validation.js";
-import { extendRoomExpirationSchema } from "../modules/rooms/room.validation.js";
+import { validate, validateParams } from "../middleware/validation.middleware.js";
+import { authMiddleware } from "../middleware/auth.middleware.js";
+import { createRoomSchema, extendRoomExpirationSchema, roomIdSchema } from "../modules/rooms/room.validation.js";
 import ExpirationUpdate from "../modules/rooms/room-expiration.controller.js";
+import leaveRoomController from "../modules/users/registereduserLeave.controller.js";
 
 
 const RoomRouter = Router();
 
-RoomRouter.post("/room", authMiddleware, validate(createRoomSchema), createRoomController);
+// Allow an authenticated user to create a new room.
+RoomRouter.post("/", authMiddleware, validate(createRoomSchema), createRoomController);
 
-RoomRouter.put("/room/:roomId/expiration",authMiddleware, validate(extendRoomExpirationSchema), ExpirationUpdate,ExpirationUpdate);
+// Allow an authenticated user to permanently leave a room.
+RoomRouter.patch("/:roomId/leave", authMiddleware, validateParams(roomIdSchema), leaveRoomController);
+
+// Allow an authenticated user to extend the expiration of a room they own.
+RoomRouter.patch("/:roomId/extend-expiration", authMiddleware, validateParams(roomIdSchema), validate(extendRoomExpirationSchema), ExpirationUpdate);
+
 
 export default RoomRouter;

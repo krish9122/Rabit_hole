@@ -7,16 +7,18 @@ import {validate} from "../middleware/validation.middleware.js";
 import {sendMessageSchema} from "../modules/messages/message.validation.js";
 import { getGuestMessageHistory } from "../modules/messages/messageHistory.controller.js";
 import { getRegisteredUserMessageHistory } from "../modules/messages/messageHistory.controller.js";
+import { roomIdSchema } from "../modules/rooms/room.validation.js";
+import { validateParams } from "../middleware/validation.middleware.js";
 
 const messageRouter = Router();
 
 //registered User routs
-messageRouter.post("/reg_users/:roomId/messages", authMiddleware, validate(sendMessageSchema), sendRegisteredUserMessage);
-messageRouter.get("/reg_users/rooms/:roomId/messages", authMiddleware, getRegisteredUserMessageHistory);
+messageRouter.post("/reg_users/:roomId/messages", validateParams(roomIdSchema), authMiddleware, validate(sendMessageSchema), sendRegisteredUserMessage);
+messageRouter.get("/reg_users/rooms/:roomId/messages", validateParams(roomIdSchema), authMiddleware, getRegisteredUserMessageHistory);
 
 
 //guest routs
-messageRouter.post("/guests/:roomId/messages", guestAuthMiddleware, validate(sendMessageSchema), sendGuestMessage);
-messageRouter.get("/guest/rooms/:roomId/messages",guestAuthMiddleware,getGuestMessageHistory);
+messageRouter.post("/guests/:roomId/messages", validateParams(roomIdSchema), guestAuthMiddleware, validate(sendMessageSchema), sendGuestMessage);
+messageRouter.get("/guest/rooms/:roomId/messages", validateParams(roomIdSchema), guestAuthMiddleware, getGuestMessageHistory);
 
 export {messageRouter};

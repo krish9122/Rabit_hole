@@ -12,11 +12,20 @@ const ExpirationUpdate = asyncHandler(
     const { roomId } = req.params;
     const { expiresAt } = req.body;
 
+    if (typeof roomId !== "string") {
+      throw new ApiError(400, "Room ID is required");
+    }
+
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new ApiError(401, "User authentication required");
+    }
+
     // Find the authenticated user's active membership.
     const member = await prisma.roomMember.findFirst({
       where: {
         roomId,
-        userId: req.user?.id,
+        userId,
         identityType: "USER",
         leftAt: null,
       },

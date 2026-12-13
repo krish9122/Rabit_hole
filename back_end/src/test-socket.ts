@@ -68,23 +68,19 @@ socket.on("connect", () => {
 
       // Only the sender sends a test message.
       if (role === "sender") {
-        socket.timeout(5000).emit(
-          "send_message",
-          {
-            roomId,
-            content: "Hello from Rabbit Hole!",
-          },
-          (messageError:Error|null, messageResponse:any) => {
-            if (messageError) {
-              console.error("Message acknowledgement timed out");
-            } else {
-              console.log("\nSend message response:");
-              console.log(messageResponse);
-            }
-
-            socket.disconnect();
-          }
-        );
+       // Send six messages to test the rate limiter.
+for (let i = 1; i <= 6; i++) {
+  socket.emit(
+    "send_message",
+    {
+      roomId,
+      content: `Spam test message ${i}`,
+    },
+    (response: any) => {
+      console.log(`Message ${i}:`, response);
+    }
+  );
+};
       } else {
         // Keep the receiver connected until it receives a message.
         console.log("Receiver is waiting for messages...");
