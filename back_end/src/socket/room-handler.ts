@@ -1,3 +1,4 @@
+
 import type { Server, Socket } from "socket.io";
 import { z } from "zod";
 import { sendMessage } from "../modules/messages/message.service.js";
@@ -11,11 +12,10 @@ const joinRoomSchema = z.object({
   roomId: z.string().uuid(),
 });
 
-
-export const registerRoomHandlers = (io: Server) => { //here
+export const registerRoomHandlers = (io: Server) => {
   io.on("connection", (socket: Socket) => {
 
-    ////////////////////join room////////////////////////
+    //////////////////// JOIN ROOM ////////////////////////
     socket.on("join_room", async (data, acknowledge) => {
       try {
         // 1. Validate the requested room ID.
@@ -33,7 +33,7 @@ export const registerRoomHandlers = (io: Server) => { //here
         // 2. Read the identity verified by socket authentication.
         const auth = socket.data.auth;
 
-        // 3. Verify that the socket's session has not expired or been revoked.
+        // 3. Verify that the socket's session is still valid.
         const isValidSession = await isSocketSessionValid(auth);
 
         if (!isValidSession) {
@@ -42,12 +42,12 @@ export const registerRoomHandlers = (io: Server) => { //here
             message: "Your session is invalid or expired. Please reconnect.",
           });
 
-          // Terminate the socket so it cannot perform further operations.
+          // Disconnect sockets with invalid sessions.
           socket.disconnect(true);
           return;
         }
 
-        // A guest can only request their own room.
+        // 4. Guests can only join their authenticated room.
         if (auth.type === "GUEST" && auth.roomId !== roomId) {
           return acknowledge?.({
             success: false,
@@ -55,7 +55,7 @@ export const registerRoomHandlers = (io: Server) => { //here
           });
         }
 
-        // 3. Check that the requested room exists and is active.
+        // 5. Check that the requested room exists and is active.
         const room = await prisma.room.findUnique({
           where: { id: roomId },
           select: {
@@ -76,17 +76,26 @@ export const registerRoomHandlers = (io: Server) => { //here
           });
         }
 
-        // 4. Verify the authenticated identity has active membership.
-        const member = await prisma.roomMember.findFirst({
-          where: {
-            id: auth.type === "GUEST" ? auth.memberId : undefined,
-            userId: auth.type === "USER" ? auth.userId : undefined,
-            roomId,
-            identityType: auth.type,
-            leftAt: null,
-          },
-          select: { id: true },
-        });
+        // 6. Find membership using the authenticated identity type.
+        const member = auth.type === "GUEST"
+          ? await prisma.roomMember.findFirst({
+              where: {
+                id: auth.memberId,
+                roomId,
+                identityType: "GUEST",
+                leftAt: null,
+              },
+              select: { id: true },
+            })
+          : await prisma.roomMember.findFirst({
+              where: {
+                userId: auth.userId,
+                roomId,
+                identityType: "USER",
+                leftAt: null,
+              },
+              select: { id: true },
+            });
 
         if (!member) {
           return acknowledge?.({
@@ -95,15 +104,16 @@ export const registerRoomHandlers = (io: Server) => { //here
           });
         }
 
-        // 5. Join only after all authorization checks pass.
+        // 7. Join only after all authorization checks pass.
         await socket.join(`room:${roomId}`);
 
-        // 6. Acknowledge successful authorization to the client.
+        // 8. Acknowledge successful authorization.
         return acknowledge?.({
           success: true,
           message: "Successfully joined room",
           roomId,
         });
+
       } catch (error) {
         console.error("Room authorization error:", error);
 
@@ -114,10 +124,10 @@ export const registerRoomHandlers = (io: Server) => { //here
       }
     });
 
-    ///////////////////////leave room////////////////////////
+    //////////////////// LEAVE ROOM ////////////////////////
     socket.on("leave_room", async (data, acknowledge) => {
       try {
-        // Validate the room ID received from the client.
+        // 1. Validate the requested room ID.
         const result = joinRoomSchema.safeParse(data);
 
         if (!result.success) {
@@ -130,7 +140,7 @@ export const registerRoomHandlers = (io: Server) => { //here
         const { roomId } = result.data;
         const auth = socket.data.auth;
 
-        // Verify that the socket's session is still active.
+        // 2. Verify that the socket's session is still valid.
         const isValidSession = await isSocketSessionValid(auth);
 
         if (!isValidSession) {
@@ -139,12 +149,12 @@ export const registerRoomHandlers = (io: Server) => { //here
             message: "Your session is invalid or expired. Please reconnect.",
           });
 
-          // Disconnect the socket because its authentication is no longer valid.
+          // Disconnect sockets with invalid sessions.
           socket.disconnect(true);
           return;
         }
 
-        // Guests must not leave or manipulate another room's subscription.
+        // 3. Guests cannot manipulate another room's subscription.
         if (auth.type === "GUEST" && auth.roomId !== roomId) {
           return acknowledge?.({
             success: false,
@@ -154,7 +164,7 @@ export const registerRoomHandlers = (io: Server) => { //here
 
         const socketRoom = `room:${roomId}`;
 
-        // Check whether this socket actually joined the requested room.
+        // 4. Verify that this socket joined the requested room.
         if (!socket.rooms.has(socketRoom)) {
           return acknowledge?.({
             success: false,
@@ -162,8 +172,8 @@ export const registerRoomHandlers = (io: Server) => { //here
           });
         }
 
-        // Remove this socket from live broadcasts only.
-        // The database membership and guest session remain unchanged.
+        // 5. Remove this socket from live broadcasts only.
+        // Database membership and guest session remain unchanged.
         await socket.leave(socketRoom);
 
         return acknowledge?.({
@@ -171,6 +181,7 @@ export const registerRoomHandlers = (io: Server) => { //here
           message: "You have left the live room",
           roomId,
         });
+
       } catch (error) {
         console.error("Room leave error:", error);
 
@@ -181,10 +192,10 @@ export const registerRoomHandlers = (io: Server) => { //here
       }
     });
 
-    //////////////////// send message ////////////////////////
+    //////////////////// SEND MESSAGE ////////////////////////
     socket.on("send_message", async (data, acknowledge) => {
       try {
-        // 1. Validate the incoming payload.
+        // 1. Validate the incoming message payload.
         const result = socketMessageSchema.safeParse(data);
 
         if (!result.success) {
@@ -197,7 +208,7 @@ export const registerRoomHandlers = (io: Server) => { //here
         const { roomId, content } = result.data;
         const auth = socket.data.auth;
 
-        // Verify that the socket's session is still active.
+        // 2. Verify that the socket's session is still valid.
         const isValidSession = await isSocketSessionValid(auth);
 
         if (!isValidSession) {
@@ -206,12 +217,12 @@ export const registerRoomHandlers = (io: Server) => { //here
             message: "Your session is invalid or expired. Please reconnect.",
           });
 
-          // Disconnect the socket to prevent further operations.
+          // Disconnect sockets with invalid sessions.
           socket.disconnect(true);
           return;
         }
 
-        // 2. Guests can only send messages to their authenticated room.
+        // 3. Guests can only send messages to their authenticated room.
         if (auth.type === "GUEST" && auth.roomId !== roomId) {
           return acknowledge?.({
             success: false,
@@ -219,7 +230,7 @@ export const registerRoomHandlers = (io: Server) => { //here
           });
         }
 
-        // 3. Ensure this socket has joined the room.
+        // 4. Ensure this socket has joined the room.
         const socketRoom = `room:${roomId}`;
 
         if (!socket.rooms.has(socketRoom)) {
@@ -229,27 +240,27 @@ export const registerRoomHandlers = (io: Server) => { //here
           });
         }
 
-        // 4. Resolve the sender's membership from authenticated identity.
+        // 5. Resolve the sender's membership from authenticated identity.
         // Never accept senderMemberId from the client.
         const member = auth.type === "GUEST"
           ? await prisma.roomMember.findFirst({
-            where: {
-              id: auth.memberId,
-              roomId,
-              identityType: "GUEST",
-              leftAt: null,
-            },
-            select: { id: true },
-          })
+              where: {
+                id: auth.memberId,
+                roomId,
+                identityType: "GUEST",
+                leftAt: null,
+              },
+              select: { id: true },
+            })
           : await prisma.roomMember.findFirst({
-            where: {
-              userId: auth.userId,
-              roomId,
-              identityType: "USER",
-              leftAt: null,
-            },
-            select: { id: true },
-          });
+              where: {
+                userId: auth.userId,
+                roomId,
+                identityType: "USER",
+                leftAt: null,
+              },
+              select: { id: true },
+            });
 
         if (!member) {
           return acknowledge?.({
@@ -258,7 +269,7 @@ export const registerRoomHandlers = (io: Server) => { //here
           });
         }
 
-        // 5. Check the message rate limit before saving anything.
+        // 6. Check the message rate limit before saving anything.
         const isAllowed = checkMessageRateLimit(member.id);
 
         if (!isAllowed) {
@@ -268,18 +279,18 @@ export const registerRoomHandlers = (io: Server) => { //here
           });
         }
 
-        // 6. Save the message before broadcasting it.
+        // 7. Save the message before broadcasting it.
         const message = await sendMessage({
           roomId,
           senderMemberId: member.id,
           content,
         });
 
-        // 6. Broadcast the saved message to other room participants.
+        // 8. Broadcast the saved message to other room participants.
         // The sender receives the saved message through the acknowledgement.
         socket.to(socketRoom).emit("new_message", message);
 
-        // 7. Confirm successful delivery to the sender.
+        // 9. Confirm successful delivery to the sender.
         return acknowledge?.({
           success: true,
           message: "Message sent successfully",
@@ -298,4 +309,3 @@ export const registerRoomHandlers = (io: Server) => { //here
 
   });
 };
-

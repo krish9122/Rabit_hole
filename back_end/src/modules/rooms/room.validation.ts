@@ -50,3 +50,5 @@ export const guestJoinSchema = zod.object({
   password: zod.string().min(1, "Room password is required").max(128),
   codename: zod.string().trim().min(3).max(30),
 });
+
+export const userJoinSchema = guestJoinSchema;
