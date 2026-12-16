@@ -6,6 +6,7 @@ import { socketMessageSchema } from "./socket-message.validation.js";
 import { prisma } from "../config/database.js";
 import { checkMessageRateLimit } from "../utils/message-rate-limit.js";
 import { isSocketSessionValid } from "./socket-session.validation.js";
+import { runSocketWork } from "./socket-work.js";
 
 // Validate incoming room IDs instead of trusting client data.
 const joinRoomSchema = z.object({
@@ -16,7 +17,7 @@ export const registerRoomHandlers = (io: Server) => {
   io.on("connection", (socket: Socket) => {
 
     //////////////////// JOIN ROOM ////////////////////////
-    socket.on("join_room", async (data, acknowledge) => {
+    socket.on("join_room", (data, acknowledge) => runSocketWork(async () => {
       try {
         // 1. Validate the requested room ID.
         const result = joinRoomSchema.safeParse(data);
@@ -60,8 +61,10 @@ export const registerRoomHandlers = (io: Server) => {
           where: { id: roomId },
           select: {
             id: true,
+            name: true,
             status: true,
             expiresAt: true,
+            ownerMemberId: true,
           },
         });
 
@@ -85,7 +88,7 @@ export const registerRoomHandlers = (io: Server) => {
                 identityType: "GUEST",
                 leftAt: null,
               },
-              select: { id: true },
+              select: { id: true, codename: true, role: true },
             })
           : await prisma.roomMember.findFirst({
               where: {
@@ -94,7 +97,7 @@ export const registerRoomHandlers = (io: Server) => {
                 identityType: "USER",
                 leftAt: null,
               },
-              select: { id: true },
+              select: { id: true, codename: true, role: true },
             });
 
         if (!member) {
@@ -107,11 +110,13 @@ export const registerRoomHandlers = (io: Server) => {
         // 7. Join only after all authorization checks pass.
         await socket.join(`room:${roomId}`);
 
-        // 8. Acknowledge successful authorization.
+        // 8. Acknowledge successful authorization with latest room & member state.
         return acknowledge?.({
           success: true,
           message: "Successfully joined room",
           roomId,
+          member,
+          room,
         });
 
       } catch (error) {
@@ -122,10 +127,13 @@ export const registerRoomHandlers = (io: Server) => {
           message: "Unable to join room",
         });
       }
-    });
+    }, () => acknowledge?.({
+      success: false,
+      message: "Server is shutting down",
+    })));
 
     //////////////////// LEAVE ROOM ////////////////////////
-    socket.on("leave_room", async (data, acknowledge) => {
+    socket.on("leave_room", (data, acknowledge) => runSocketWork(async () => {
       try {
         // 1. Validate the requested room ID.
         const result = joinRoomSchema.safeParse(data);
@@ -190,10 +198,13 @@ export const registerRoomHandlers = (io: Server) => {
           message: "Unable to leave the live room",
         });
       }
-    });
+    }, () => acknowledge?.({
+      success: false,
+      message: "Server is shutting down",
+    })));
 
     //////////////////// SEND MESSAGE ////////////////////////
-    socket.on("send_message", async (data, acknowledge) => {
+    socket.on("send_message", (data, acknowledge) => runSocketWork(async () => {
       try {
         // 1. Validate the incoming message payload.
         const result = socketMessageSchema.safeParse(data);
@@ -230,7 +241,31 @@ export const registerRoomHandlers = (io: Server) => {
           });
         }
 
-        // 4. Ensure this socket has joined the room.
+        // 4. Verify that the room still exists and is active.
+const room = await prisma.room.findUnique({
+  where: { id: roomId },
+  select: {
+    status: true,
+    expiresAt: true,
+  },
+});
+
+// 4. Reject messages if the room is missing, closed, or expired.
+if (
+  !room ||
+  room.status !== "ACTIVE" ||
+  room.expiresAt <= new Date()
+) {
+  // Remove this socket from the unavailable room.
+  await socket.leave(`room:${roomId}`);
+
+  return acknowledge?.({
+    success: false,
+    message: "Room is unavailable or expired",
+  });
+}
+
+        // 5. Ensure this socket has joined the room.
         const socketRoom = `room:${roomId}`;
 
         if (!socket.rooms.has(socketRoom)) {
@@ -240,7 +275,7 @@ export const registerRoomHandlers = (io: Server) => {
           });
         }
 
-        // 5. Resolve the sender's membership from authenticated identity.
+        // 6. Resolve the sender's membership from authenticated identity.
         // Never accept senderMemberId from the client.
         const member = auth.type === "GUEST"
           ? await prisma.roomMember.findFirst({
@@ -269,7 +304,7 @@ export const registerRoomHandlers = (io: Server) => {
           });
         }
 
-        // 6. Check the message rate limit before saving anything.
+        // 7. Check the message rate limit before saving anything.
         const isAllowed = checkMessageRateLimit(member.id);
 
         if (!isAllowed) {
@@ -279,18 +314,18 @@ export const registerRoomHandlers = (io: Server) => {
           });
         }
 
-        // 7. Save the message before broadcasting it.
+        // 8. Save the message before broadcasting it.
         const message = await sendMessage({
           roomId,
           senderMemberId: member.id,
           content,
         });
 
-        // 8. Broadcast the saved message to other room participants.
+        // 9. Broadcast the saved message to other room participants.
         // The sender receives the saved message through the acknowledgement.
         socket.to(socketRoom).emit("new_message", message);
 
-        // 9. Confirm successful delivery to the sender.
+        // 10. Confirm successful delivery to the sender.
         return acknowledge?.({
           success: true,
           message: "Message sent successfully",
@@ -305,7 +340,10 @@ export const registerRoomHandlers = (io: Server) => {
           message: "Unable to send message",
         });
       }
-    });
+    }, () => acknowledge?.({
+      success: false,
+      message: "Server is shutting down",
+    })));
 
   });
 };

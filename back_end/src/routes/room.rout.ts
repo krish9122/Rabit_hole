@@ -5,7 +5,7 @@ import { authMiddleware } from "../middleware/auth.middleware.js";
 import { createRoomSchema, extendRoomExpirationSchema, roomIdSchema, userJoinSchema } from "../modules/rooms/room.validation.js";
 import ExpirationUpdate from "../modules/rooms/room-expiration.controller.js";
 import leaveRoomController from "../modules/users/registereduserLeave.controller.js";
-import userJoinController from "../modules/rooms/userJoin.controller.js";
+import userJoinController from "../modules/users/userJoin.controller.js";
 
 
 const RoomRouter = Router();

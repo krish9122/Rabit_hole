@@ -16,6 +16,8 @@ testing of features
 guestLeave.service.ts
 registeredUserLeave.service.ts
 socket-session.validation.ts
+userJoin.controller.ts
+userjoin.service.ts
 
 
 //doubts

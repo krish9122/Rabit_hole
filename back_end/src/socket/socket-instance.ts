@@ -16,3 +16,6 @@ export const getSocketServer = (): Server => {
 
   return io;
 };
+
+// Retrieve the Socket.IO server instance if initialized (safe in isolated unit tests).
+export const getOptionalSocketServer = (): Server | null => io;

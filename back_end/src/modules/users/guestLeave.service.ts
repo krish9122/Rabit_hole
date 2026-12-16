@@ -1,5 +1,6 @@
 
 import { prisma } from "../../config/database.js";
+import { getOptionalSocketServer } from "../../socket/socket-instance.js";
 import { ApiError } from "../../utils/ApiError.js";
 
 interface LeaveRoomData {
@@ -12,7 +13,7 @@ export const leaveRoom = async ({
   sessionId,
 }: LeaveRoomData) => {
 
-  const member = await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
 
     // 1. Verify that the guest is still an active member.
 
@@ -45,7 +46,7 @@ export const leaveRoom = async ({
 
     // Initially, there is no next owner.
     // The next owner will either be a membership record or null.
-    let nextOwner: { id: string } | null = null;
+    let nextOwner: { id: string; codename: string } | null = null;
 
     // Find a replacement only if the current owner is leaving.
     if (isCurrentOwner) {
@@ -60,9 +61,12 @@ export const leaveRoom = async ({
         },
         select: {
           id: true,
+          codename: true,
         },
       });
     }
+
+    let roomClosed = false;
 
 // If the guest leaving is the current owner, handle ownership transfer or room closure.
 if (isCurrentOwner) {
@@ -100,6 +104,7 @@ if (isCurrentOwner) {
     });
 
   } else {
+    roomClosed = true;
 
     // No active members remain, so close the room.
     await tx.room.update({
@@ -149,8 +154,27 @@ if (revokedSession.count !== 1) {
   throw new ApiError(401, "Guest session is invalid or already revoked");
 }
 
-    return updatedMember;
+    return {
+      updatedMember,
+      transferredTo: nextOwner,
+      roomClosed,
+    };
   });
 
-  return member;
+  const io = getOptionalSocketServer();
+  if (io) {
+    const roomId = result.updatedMember.roomId;
+    if (result.transferredTo) {
+      io.to(`room:${roomId}`).emit("ownership_transferred", {
+        roomId,
+        previousOwnerMemberId: result.updatedMember.id,
+        newOwnerMemberId: result.transferredTo.id,
+        newOwnerCodename: result.transferredTo.codename,
+      });
+    } else if (result.roomClosed) {
+      io.to(`room:${roomId}`).emit("room_closed", { roomId });
+    }
+  }
+
+  return result.updatedMember;
 };

@@ -1,83 +1,150 @@
+import { createServer, type Server as HttpServer } from "node:http";
+import { Server as SocketServer } from "socket.io";
 
 import { app } from "./app.js";
-import { prisma } from "./config/database.js";
 import { env } from "./config/env.js";
-import { Server } from "socket.io";
-import { createServer } from "node:http";
-import { socketAuthMiddleware } from "./socket/socket-auth.middleware.js";
+import { prisma } from "./config/database.js";
+import { startRoomCleanupScheduler, type RoomCleanupScheduler } from "./modules/rooms/room-cleanup.scheduler.js";
 import { registerRoomHandlers } from "./socket/room-handler.js";
-import { startRoomCleanupScheduler } from "./modules/rooms/room-cleanup.scheduler.js";
 import { setSocketServer } from "./socket/socket-instance.js";
+import { socketAuthMiddleware } from "./socket/socket-auth.middleware.js";
+import { stopAcceptingSocketWork, waitForSocketWork } from "./socket/socket-work.js";
+
+const listen = (server: HttpServer, port: number): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const onError = (error: Error): void => reject(error);
+    server.once("error", onError);
+    server.listen(port, () => {
+      server.off("error", onError);
+      resolve();
+    });
+  });
+
+const closeSocketServer = (io: SocketServer): Promise<void> =>
+  new Promise((resolve, reject) => {
+    void io.close((error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
 
 const startServer = async (): Promise<void> => {
-  try {
-    // Step 1: Connect to PostgreSQL
-    await prisma.$connect();
+  let httpServer: HttpServer | undefined;
+  let io: SocketServer | undefined;
+  let cleanupScheduler: RoomCleanupScheduler | undefined;
+  let shutdownPromise: Promise<void> | null = null;
 
+  try {
+    await prisma.$connect();
     console.info("PostgreSQL connected successfully");
 
-   // Create an HTTP server using the existing Express application.
-const server = createServer(app);
+    httpServer = createServer(app);
+    io = new SocketServer(httpServer, {
+      cors: {
+        origin: env.CORS_ORIGIN.split(",").map((origin) => origin.trim()),
+        credentials: true,
+      },
+    });
 
-// Attach Socket.IO to the same HTTP server.
-const io = new Server(server, {
-  cors: {
-    origin: env.CORS_ORIGIN.split(",").map((origin) => origin.trim()),
-    credentials: true,
-  },
-});
+    setSocketServer(io);
+    io.use(socketAuthMiddleware);
+    registerRoomHandlers(io);
 
-//Store the Socket.IO server instance for later use
-setSocketServer(io);  
-
-// Authenticate every socket before allowing its connection.
-io.use(socketAuthMiddleware);
-
-// Register all room-related event handlers for connected sockets.
-registerRoomHandlers(io);
-
-// Step 2: Start the room cleanup scheduler.
-startRoomCleanupScheduler();
-
-// Start the shared HTTP server.
-server.listen(env.PORT, () => {
-  console.info(`Rabbit Hole API listening on port ${env.PORT}`);
-});
-
-    // Step 3: Graceful shutdown
-    const shutdown = (signal: string): void => {
-      console.info(`${signal} received; shutting down`);
-
-      server.close(() => {
-        void prisma.$disconnect().finally(() => {
-          process.exit(0);
-        });
+    io.on("connection", (socket) => {
+      console.info(`Socket connected: ${socket.id}`);
+      socket.on("disconnect", (reason) => {
+        console.info(`Socket disconnected: ${socket.id}, reason: ${reason}`);
       });
+    });
+
+    await listen(httpServer, env.PORT);
+    console.info(`Rabbit Hole API listening on port ${env.PORT}`);
+
+    cleanupScheduler = startRoomCleanupScheduler();
+
+    const shutdown = (signal: string): Promise<void> => {
+      if (shutdownPromise) return shutdownPromise;
+
+      shutdownPromise = (async () => {
+        console.info(`${signal} received; shutting down`);
+
+        let shutdownError: unknown;
+
+        // Stop future cleanup ticks and wait for an already-running cleanup.
+        try {
+          await cleanupScheduler?.stop();
+        } catch (error) {
+          shutdownError = error;
+          console.error("Failed to stop room cleanup scheduler:", error);
+        }
+
+        // Reject new socket work, close all client sockets, then drain handlers.
+        stopAcceptingSocketWork();
+        try {
+          if (io) await closeSocketServer(io);
+        } catch (error) {
+          shutdownError ??= error;
+          console.error("Failed to close Socket.IO server:", error);
+        }
+
+        await waitForSocketWork();
+
+        // io.close() also closes its attached HTTP server and waits for active
+        // HTTP requests. Disconnect Prisma only after all database work drains.
+        try {
+          await prisma.$disconnect();
+        } catch (error) {
+          shutdownError ??= error;
+          console.error("Failed to disconnect Prisma:", error);
+        }
+
+        if (shutdownError) throw shutdownError;
+        console.info("Shutdown complete");
+      })();
+
+      return shutdownPromise;
     };
 
-    process.on("SIGINT", () => shutdown("SIGINT"));
-    process.on("SIGTERM", () => shutdown("SIGTERM"));
-
-    // Verify that clients can establish Socket.IO connections.
-io.on("connection", (socket) => {
-  console.info(`Socket connected: ${socket.id}`);
-
-  socket.on("disconnect", (reason) => {
-    console.info(`Socket disconnected: ${socket.id}, reason: ${reason}`);
-  });
-});
-
-  } 
-
-  
-  catch (error) {
+    process.once("SIGINT", () => {
+      void shutdown("SIGINT").catch((error: unknown) => {
+        console.error("Shutdown failed:", error);
+        process.exitCode = 1;
+      });
+    });
+    process.once("SIGTERM", () => {
+      void shutdown("SIGTERM").catch((error: unknown) => {
+        console.error("Shutdown failed:", error);
+        process.exitCode = 1;
+      });
+    });
+  } catch (error) {
     console.error("Failed to start Rabbit Hole server:", error);
 
+    try {
+      await cleanupScheduler?.stop();
+    } catch (cleanupError) {
+      console.error("Failed to stop room cleanup scheduler:", cleanupError);
+    }
+
+    stopAcceptingSocketWork();
+    try {
+      if (io) await closeSocketServer(io);
+      else if (httpServer?.listening) {
+        await new Promise<void>((resolve, reject) => {
+          httpServer?.close((closeError) => {
+            if (closeError) reject(closeError);
+            else resolve();
+          });
+        });
+      }
+    } catch (closeError) {
+      console.error("Failed to close server during startup cleanup:", closeError);
+    }
+
+    await waitForSocketWork();
     await prisma.$disconnect();
-    process.exit(1);
+    process.exitCode = 1;
   }
 };
 
-
-
-void startServer(); 
+void startServer();

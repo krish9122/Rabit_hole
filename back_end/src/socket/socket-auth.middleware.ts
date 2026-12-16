@@ -4,9 +4,10 @@ import { parseCookie } from "cookie";
 import type { Socket } from "socket.io";
 
 import { prisma } from "../config/database.js";
+import { runSocketWork } from "./socket-work.js";
 
 // Socket.IO middleware authenticates every incoming connection.
-export const socketAuthMiddleware = async (
+const authenticateSocket = async (
   socket: Socket,
   next: (err?: Error) => void
 ) => {
@@ -161,4 +162,14 @@ export const socketAuthMiddleware = async (
     console.error("Socket authentication error:", error);
     return next(new Error("Socket authentication failed"));
   }
+};
+
+export const socketAuthMiddleware = (
+  socket: Socket,
+  next: (err?: Error) => void,
+): void => {
+  void runSocketWork(
+    () => authenticateSocket(socket, next),
+    () => next(new Error("Server is shutting down")),
+  );
 };
