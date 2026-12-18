@@ -5,8 +5,10 @@ import morgan from "morgan";
 import cookieParser from "cookie-parser";
 import {generalLimiter} from "./middleware/ratelimit.middleware.js";
 
+import { csrfProtection } from "./middleware/csrf.middleware.js";
 import AuthRouter from "./routes/auth.rout.js";
 import { env } from "./config/env.js";
+import helmet from "helmet";
 import { errorHandler } from "./middleware/error-handler.js";
 import { notFound } from "./middleware/not-found.js";
 import { guestRouter } from "./routes/guest.rout.js";
@@ -17,18 +19,15 @@ import HealthRouter from "./routes/helth.rout.js";
 // Create the Express application.
 export const app = express();
 
+// Apply standard HTTP security headers.
+app.use(helmet());
 // Hide Express technology information from response headers.
 app.disable("x-powered-by");
-
-// Define trusted frontend origins.
-const allowedOrigins = env.CORS_ORIGIN
-  .split(",")
-  .map((origin) => origin.trim());
 
 // Configure CORS and allow authenticated browser requests.
 app.use(
   cors({
-    origin: allowedOrigins,
+   origin: env.allowedOrigins,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
@@ -43,6 +42,9 @@ app.use(cookieParser());
 
 // Log incoming HTTP requests.
 app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
+
+// Apply CSRF protection to all API endpoints.
+app.use("/v1/api", csrfProtection);
 
 // Apply the general rate limiter to all API endpoints.
 app.use("/v1/api", generalLimiter);

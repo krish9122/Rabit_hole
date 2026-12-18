@@ -41,7 +41,7 @@ const startServer = async (): Promise<void> => {
     httpServer = createServer(app);
     io = new SocketServer(httpServer, {
       cors: {
-        origin: env.CORS_ORIGIN.split(",").map((origin) => origin.trim()),
+       origin: env.allowedOrigins,
         credentials: true,
       },
     });
