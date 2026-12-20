@@ -4,6 +4,7 @@ import { ApiError } from "../../utils/ApiError.js";
 import {ApiResponse} from "../../utils/ApiResponse.js";
 import asyncHandlers from "../../utils/AsincHandler.js";
 import { joinRoom } from "./guest.service.js";
+import { getGuestCookieName } from "../../utils/guest-cookie.js";
 
 const loginGuestUser = asyncHandlers(async (req: Request, res: Response) => {
     const roomId = req.params.roomId;
@@ -25,7 +26,9 @@ if (typeof roomId !== "string") {
       codename,
     });
 
-    res.cookie("guestSessionToken", result.guestToken, {
+    const cookieName = getGuestCookieName(roomId);
+    
+    res.cookie(cookieName, result.guestToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",

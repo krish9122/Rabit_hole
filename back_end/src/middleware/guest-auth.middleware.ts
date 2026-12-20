@@ -1,7 +1,7 @@
 
 import { createHash } from "node:crypto";
 import type { Request, Response, NextFunction } from "express";
-
+import { getGuestCookieName } from "../utils/guest-cookie.js";
 import { prisma } from "../config/database.js";
 import { ApiError } from "../utils/ApiError.js";
 import asyncHandlers from "../utils/AsincHandler.js";
@@ -10,7 +10,19 @@ export const guestAuthMiddleware = asyncHandlers(
   async (req: Request, res: Response, next: NextFunction) => {
 
     // Step 1: Read guest token from cookie
-    const guestToken = req.cookies?.guestSessionToken;
+    // Read the room ID from the route parameters.
+const roomId = req.params.roomId;
+
+// Ensure roomId is a valid string before using it.
+if (typeof roomId !== "string") {
+  throw new ApiError(400, "Invalid room ID");
+}
+
+// Generate the cookie name for this specific room.
+const cookieName = getGuestCookieName(roomId);
+
+// Read only this room's guest session token.
+const guestToken = req.cookies?.[cookieName];
 
     if (!guestToken) {
       throw new ApiError(401, "Guest authentication required");

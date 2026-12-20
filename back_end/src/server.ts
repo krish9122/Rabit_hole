@@ -39,12 +39,31 @@ const startServer = async (): Promise<void> => {
     console.info("PostgreSQL connected successfully");
 
     httpServer = createServer(app);
+    
     io = new SocketServer(httpServer, {
-      cors: {
-       origin: env.allowedOrigins,
-        credentials: true,
-      },
-    });
+  cors: {
+    origin: env.allowedOrigins,
+    credentials: true,
+  },
+
+  // Validate the origin before admitting a Socket.IO connection.
+  allowRequest: (req, callback) => {
+    const origin = req.headers.origin;
+
+    // Reject connections without an Origin header.
+    if (!origin) {
+      return callback("Origin header is missing", false);
+    }
+
+    // Reject connections from origins outside our trusted allowlist.
+    if (!env.allowedOrigins.includes(origin)) {
+      return callback("Origin not allowed", false);
+    }
+
+    // Allow connections from trusted frontend origins.
+    return callback(null, true);
+  },
+});
 
     setSocketServer(io);
     io.use(socketAuthMiddleware);

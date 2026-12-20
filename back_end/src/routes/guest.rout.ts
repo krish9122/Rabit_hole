@@ -11,7 +11,8 @@ import { validateParams } from "../middleware/validation.middleware.js";
 
 const guestRouter = router.Router();
 
-guestRouter.get("/me", guestAuthMiddleware, getGuestProfile);
+// Get the authenticated guest's profile for a specific room.
+guestRouter.get("/rooms/:roomId/me", validateParams(roomIdSchema), guestAuthMiddleware, getGuestProfile);
 
 // Allow a guest user to log in and receive a temporary token.
 guestRouter.post("/rooms/:roomId", guestLoginLimiter, validateParams(roomIdSchema), validate(guestJoinSchema), loginGuestUser);

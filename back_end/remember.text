@@ -19,6 +19,7 @@ socket-session.validation.ts
 userJoin.controller.ts
 userjoin.service.ts
 socket-work.ts
+guest room join functionality
 
 
 //doubts
