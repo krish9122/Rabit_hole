@@ -17,11 +17,14 @@ const register = asyncHandlers(async (req: Request, res: Response) => {
   const recoveryKey = result.recoveryKey;
   const sessionToken = result.sessionToken;
 
+  const isProd = process.env.NODE_ENV === "production";
+
   // Store session token in browser cookie
   res.cookie("sessionToken", sessionToken, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    secure: isProd,
+    sameSite: isProd ? "none" : "lax",
+    path: "/",
     //7 days in milliseconds
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });

@@ -9,11 +9,14 @@ const login = asyncHandlers(async (req: Request, res: Response) => {
 
     const { user, sessionToken } = await loginUser(accountId, password);
 
+    const isProd = process.env.NODE_ENV === "production";
+
     // Store session token in browser cookie
     return res.cookie("sessionToken", sessionToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
+        secure: isProd,
+        sameSite: isProd ? "none" : "lax",
+        path: "/",
         //7 days in milliseconds
         maxAge: 7 * 24 * 60 * 60 * 1000,
     })

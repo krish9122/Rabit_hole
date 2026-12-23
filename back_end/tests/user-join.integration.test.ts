@@ -12,6 +12,7 @@ import { userJoinRoom } from "../src/modules/users/userJoin.service.js";
 import { registerRoomHandlers } from "../src/socket/room-handler.js";
 import { setSocketServer } from "../src/socket/socket-instance.js";
 import { socketAuthMiddleware } from "../src/socket/socket-auth.middleware.js";
+import { getGuestCookieName } from "../src/utils/guest-cookie.js";
 
 const roomPassword = "test-room-password";
 const createdRoomIds: string[] = [];
@@ -267,7 +268,7 @@ describe("registered room join HTTP API and regressions", () => {
     const guestMember = await prisma.roomMember.findFirstOrThrow({ where: { roomId: room.id, codename: "GuestOwl" } });
     expect(guestMember.identityType).toBe("GUEST");
     expect(await prisma.guestSession.count({ where: { memberId: guestMember.id } })).toBe(1);
-    expect(response.headers.get("set-cookie")).toContain("guestSessionToken=");
+    expect(response.headers.get("set-cookie")).toContain(`${getGuestCookieName(room.id)}=`);
     expect(JSON.stringify(body)).not.toMatch(/tokenHash|passwordHash/);
   });
 

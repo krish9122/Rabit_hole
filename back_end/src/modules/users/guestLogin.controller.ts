@@ -26,12 +26,13 @@ if (typeof roomId !== "string") {
       codename,
     });
 
+    const isProd = process.env.NODE_ENV === "production";
     const cookieName = getGuestCookieName(roomId);
     
     res.cookie(cookieName, result.guestToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      secure: isProd,
+      sameSite: isProd ? "none" : "lax",
       expires: result.room.expiresAt,
       path: "/",
     });

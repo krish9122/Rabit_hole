@@ -29,12 +29,14 @@ const guestLeaveController = asyncHandlers(
       throw new ApiError(400, "Invalid room ID");
     }
 
+    const isProd = process.env.NODE_ENV === "production";
+
     // Clear the guest session cookie.
     // Clear only the guest cookie belonging to this room.
     res.clearCookie(getGuestCookieName(roomId), {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      secure: isProd,
+      sameSite: isProd ? "none" : "lax",
       path: "/",
     });
 
