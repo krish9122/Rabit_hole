@@ -47,11 +47,17 @@ try {
   }
   if (!ready) throw new Error("Isolated PostgreSQL did not become ready");
 
+  const isolatedDatabaseUrl = `postgresql://${databaseUser}:${databasePassword}@127.0.0.1:${port}/${databaseName}?schema=public`;
   const env = {
     ...process.env,
     NODE_ENV: "test",
-    DATABASE_URL: `postgresql://${databaseUser}:${databasePassword}@127.0.0.1:${port}/${databaseName}?schema=public`,
+    DATABASE_URL: isolatedDatabaseUrl,
+    DIRECT_URL: isolatedDatabaseUrl,
   };
+
+  if (!env.DATABASE_URL.includes("127.0.0.1") || !env.DIRECT_URL.includes("127.0.0.1")) {
+    throw new Error("Refusing to run isolated migrations without a local 127.0.0.1 database URL");
+  }
 
   const migrate = run(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], { env });
   fail(migrate, "Applying schema to isolated PostgreSQL");

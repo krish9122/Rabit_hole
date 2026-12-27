@@ -6,6 +6,7 @@ import { Server } from "socket.io";
 import { io as createSocketClient, type Socket as ClientSocket } from "socket.io-client";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
+import { env } from "../src/config/env.js";
 import { prisma } from "../src/config/database.js";
 import { createRoom } from "../src/modules/rooms/room.service.js";
 import { userJoinRoom } from "../src/modules/users/userJoin.service.js";
@@ -15,6 +16,7 @@ import { socketAuthMiddleware } from "../src/socket/socket-auth.middleware.js";
 import { getGuestCookieName } from "../src/utils/guest-cookie.js";
 
 const roomPassword = "test-room-password";
+const trustedOrigin = env.allowedOrigins[0];
 const createdRoomIds: string[] = [];
 const createdUserIds: string[] = [];
 let httpServer: ReturnType<typeof createServer>;
@@ -64,6 +66,7 @@ const requestJoin = (roomId: string, cookie: string | undefined, body: unknown) 
     method: "POST",
     headers: {
       "content-type": "application/json",
+      origin: trustedOrigin,
       ...(cookie ? { cookie } : {}),
     },
     body: JSON.stringify(body),
@@ -259,7 +262,10 @@ describe("registered room join HTTP API and regressions", () => {
     const { room } = await createTestRoom(await createTestUser());
     const response = await fetch(`${baseUrl}/v1/api/guest/rooms/${room.id}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        origin: trustedOrigin,
+      },
       body: JSON.stringify({ password: roomPassword, codename: "GuestOwl" }),
     });
     expect(response.status).toBe(200);
@@ -276,7 +282,11 @@ describe("registered room join HTTP API and regressions", () => {
     const owner = await createTestUser();
     const response = await fetch(`${baseUrl}/v1/api/rooms`, {
       method: "POST",
-      headers: { "content-type": "application/json", cookie: owner.cookie },
+      headers: {
+        "content-type": "application/json",
+        origin: trustedOrigin,
+        cookie: owner.cookie,
+      },
       body: JSON.stringify({ name: "Created Through API", password: roomPassword, codename: "FirstOwner", expiresAt: new Date(Date.now() + 60_000).toISOString() }),
     });
     expect(response.status).toBe(201);
